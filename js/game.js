@@ -269,7 +269,7 @@
       mesh.castShadow = true; mesh.receiveShadow = true;
       cityGroup.add(mesh);
       var hp = 88 + floors * 3 + district * 11;
-      var seg = { mesh: mesh, building: b, floor: f, floorH: floorH, hp: hp, maxHp: hp, alive: true, falling: false, delay: 0, vy: 0, vx: 0, vz: 0, rx: 0, rz: 0, tint: tint, value: 100, burning: 0, credited: 0 };
+      var seg = { mesh: mesh, building: b, floor: f, floorH: floorH, hp: hp, maxHp: hp, alive: true, falling: false, delay: 0, vy: 0, vx: 0, vz: 0, rx: 0, rz: 0, tint: tint, value: 100, burning: 0, credited: 0, dying: false, dyingT: 0, dyingDur: 0.45, tiltX: 0, tiltZ: 0, origScale: null };
       mesh.userData.seg = seg;
       b.segments.push(seg); segments.push(seg); totalValue += seg.value;
     }
@@ -497,7 +497,11 @@
   function destroySegment(seg, fromPos, scoreScale) {
     if (!seg.alive) return;
     seg.alive = false; seg.falling = false;
-    seg.mesh.visible = false;
+    // crumble in place over ~0.45s (shrink, sink, tilt, shed debris) instead of vanishing
+    seg.dying = true; seg.dyingT = 0; seg.dyingDur = rand(0.38, 0.55);
+    seg.origScale = seg.mesh.scale.clone();
+    seg.tiltX = rand(-0.9, 0.9); seg.tiltZ = rand(-0.9, 0.9);
+    seg.mesh.material[0].color.set(seg.tint).multiplyScalar(0.32);
     destroyedValue += seg.value - (seg.credited || 0); destroyedCount++;
     energy = Math.min(100, energy + 0.7);
     bumpCombo();
@@ -519,26 +523,36 @@
         rand(0.5, 1.1), rand(0.7, 1.4), 0, 18, 0.2, COL.glass1, COL.glass2, 0.95);
     }
     if (seg.building.roofHut && seg.floor === seg.building.segments.length - 1) {
-      seg.building.roofHut.visible = false;
-      spawnDebris(seg.building.roofHut.position.x, seg.building.roofHut.position.y, seg.building.roofHut.position.z, 8, 5, 0x8a8078);
+      seg.building.roofHut.userData.falling = true;
     }
+    checkSupports(fromPos);
     checkClear();
   }
   function checkSupports(fromPos) {
     buildings.forEach(function (b) {
-      var lowestAlive = -1;
-      for (var f = 0; f < b.segments.length; f++) if (b.segments[f].alive && !b.segments[f].falling) { lowestAlive = f; break; }
-      if (lowestAlive > 0) {
-        // everything from lowestAlive up loses support: pancake collapse
-        for (var g = lowestAlive; g < b.segments.length; g++) {
-          var seg = b.segments[g];
-          if (!seg.alive || seg.falling) continue;
-          seg.falling = true; seg.delay = (g - lowestAlive) * 0.055 + 0.08;
-          seg.vy = 0;
+      // find the first floor whose support below is gone or falling
+      var gap = -1;
+      for (var f = 1; f < b.segments.length; f++) {
+        var seg = b.segments[f], below = b.segments[f - 1];
+        if (seg.alive && !seg.falling && (!below.alive || below.falling)) { gap = f; break; }
+      }
+      // also: ground floor gone while floor 1 somehow already falling handled above;
+      // if the lowest surviving floor is above ground, it falls too
+      if (gap < 0) {
+        for (var f2 = 1; f2 < b.segments.length; f2++) {
+          if (b.segments[f2].alive && !b.segments[f2].falling && !b.segments[0].alive) { gap = f2; break; }
+        }
+      }
+      if (gap > 0) {
+        for (var g = gap; g < b.segments.length; g++) {
+          var s2 = b.segments[g];
+          if (!s2.alive || s2.falling) continue;
+          s2.falling = true; s2.delay = (g - gap) * 0.03 + 0.02;
+          s2.vy = -0.6;
           var dx = b.x - (fromPos ? fromPos.x : b.x), dz = b.z - (fromPos ? fromPos.z : b.z);
           var len = Math.sqrt(dx * dx + dz * dz) || 1;
-          seg.vx = dx / len * rand(0.4, 1.3); seg.vz = dz / len * rand(0.4, 1.3);
-          seg.rx = rand(-0.22, 0.22); seg.rz = rand(-0.22, 0.22);
+          s2.vx = dx / len * rand(0.4, 1.3); s2.vz = dz / len * rand(0.4, 1.3);
+          s2.rx = rand(-0.22, 0.22); s2.rz = rand(-0.22, 0.22);
         }
         if (b.roofHut) b.roofHut.userData.falling = true;
       }
@@ -737,6 +751,25 @@
   }
   function updateFalling(dt) {
     segments.forEach(function (seg) {
+      if (seg.dying) {
+        seg.dyingT += dt;
+        var dk = clamp(seg.dyingT / seg.dyingDur, 0, 1);
+        var dm = seg.mesh;
+        if (seg.origScale) {
+          dm.scale.y = seg.origScale.y * (1 - dk * 0.94);
+          dm.scale.x = seg.origScale.x * (1 + dk * 0.16);
+          dm.scale.z = seg.origScale.z * (1 + dk * 0.16);
+        }
+        dm.position.y -= dt * (0.8 + dk * 3.2);
+        dm.rotation.x += seg.tiltX * dt; dm.rotation.z += seg.tiltZ * dt;
+        if (Math.random() < dt * 26) {
+          spawnDebris(dm.position.x + rand(-seg.building.w / 2, seg.building.w / 2), dm.position.y + rand(-0.6, 0.8), dm.position.z + rand(-seg.building.d / 2, seg.building.d / 2), 2, 3.4, seg.tint);
+          pools.dust.spawn(dm.position.x + rand(-2, 2), dm.position.y, dm.position.z + rand(-2, 2),
+            rand(-1.6, 1.6), rand(0.4, 1.8), rand(-1.6, 1.6), rand(0.9, 1.9), rand(2.8, 5), 2.2, 0.3, 1.1, COL.dust1, COL.dust2, 0.55);
+        }
+        if (dk >= 1) { seg.dying = false; dm.visible = false; }
+        return;
+      }
       if (!seg.alive) return;
       if (seg.burning > 0) {
         seg.burning -= dt;
@@ -1096,6 +1129,7 @@
           pct: destructionPct(), combo: combo, maxCombo: maxCombo, destroyed: destroyedCount,
           segments: segments.length, aliveSegments: segments.filter(function (s) { return s.alive; }).length,
           falling: segments.filter(function (s) { return s.falling && s.alive; }).length,
+          dying: segments.filter(function (s) { return s.dying; }).length,
           props: props.length, aliveProps: props.filter(function (p) { return p.alive; }).length,
           projectiles: projectiles.length, pending: pendingBooms.length, scoreSent: scoreSent };
       }

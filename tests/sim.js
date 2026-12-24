@@ -179,6 +179,19 @@ T.start();
 frames(10);
 s = T.stats();
 check('restart resets', s.state === 'playing' && s.district === 1 && s.score === 0, s);
+// mid-floor gap: upper floors must fall, not float; destroyed floors crumble, not vanish
+T.start(); frames(5);
+T.explode(0, 8, 0, 5, 9999);
+T.explode(-11, 9, 5, 5, 9999);
+frames(2);
+s = T.stats();
+check('destroyed floors crumble (dying>0)', s.dying > 0, s);
+check('upper floors start falling after mid-floor gap', s.falling > 0, s);
+const destroyedBeforeFall = s.destroyed;
+frames(240);
+s = T.stats();
+check('falling upper floors break on landing', s.destroyed > destroyedBeforeFall, { before: destroyedBeforeFall, after: s.destroyed });
+check('no segment left falling forever', s.falling === 0, s);
 // long idle: no crash, timer runs, combo resets
 T.explode(0, 3, 0, 8, 200);
 frames(400);
