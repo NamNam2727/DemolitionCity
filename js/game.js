@@ -4,7 +4,7 @@
   'use strict';
   var BASE = window.DC_BASE || '';
   var WEAPONS = [
-    { id: 'missile', name: 'ミサイル', icon: '🚀', cost: 18, radius: 5.8, dmg: 95 },
+    { id: 'missile', name: 'ミサイル', icon: '🚀', cost: 18, radius: 6.2, dmg: 145 },
     { id: 'cluster', name: 'クラスター', icon: '💣', cost: 34, radius: 3.8, dmg: 52 },
     { id: 'thermo', name: 'サーモバリック', icon: '🔥', cost: 58, radius: 10, dmg: 125 },
     { id: 'orbital', name: '軌道砲', icon: '☄️', cost: 95, radius: 13, dmg: 210 }
@@ -269,7 +269,7 @@
       mesh.castShadow = true; mesh.receiveShadow = true;
       cityGroup.add(mesh);
       var hp = 88 + floors * 3 + district * 11;
-      var seg = { mesh: mesh, building: b, floor: f, floorH: floorH, hp: hp, maxHp: hp, alive: true, falling: false, delay: 0, vy: 0, vx: 0, vz: 0, rx: 0, rz: 0, tint: tint, value: 100, burning: 0 };
+      var seg = { mesh: mesh, building: b, floor: f, floorH: floorH, hp: hp, maxHp: hp, alive: true, falling: false, delay: 0, vy: 0, vx: 0, vz: 0, rx: 0, rz: 0, tint: tint, value: 100, burning: 0, credited: 0 };
       mesh.userData.seg = seg;
       b.segments.push(seg); segments.push(seg); totalValue += seg.value;
     }
@@ -498,7 +498,7 @@
     if (!seg.alive) return;
     seg.alive = false; seg.falling = false;
     seg.mesh.visible = false;
-    destroyedValue += seg.value; destroyedCount++;
+    destroyedValue += seg.value - (seg.credited || 0); destroyedCount++;
     energy = Math.min(100, energy + 0.7);
     bumpCombo();
     addScore(seg.value * (scoreScale || 1), seg.mesh.position.x, seg.mesh.position.y + 1, seg.mesh.position.z);
@@ -560,6 +560,8 @@
         touchedBuildings = true;
         if (seg.hp <= 0) destroySegment(seg, pos, 1);
         else {
+          var creditTarget = seg.value * 0.6 * (1 - clamp(seg.hp / seg.maxHp, 0, 1));
+          if (creditTarget > seg.credited) { destroyedValue += creditTarget - seg.credited; seg.credited = creditTarget; }
           var ratio = clamp(seg.hp / seg.maxHp, 0, 1);
           var side = seg.mesh.material[0];
           side.color.set(seg.tint).multiplyScalar(0.35 + 0.65 * ratio);
