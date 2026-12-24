@@ -150,9 +150,9 @@ check('test hooks exist', !!T);
       frames(90); // 崩壊・連鎖を落ち着かせる
     }
     const s = T.stats();
-    if (s.state === 'playing' && s.pct >= 50 && s.pct < 70 && s.pending === 0 && s.falling === 0) setup = s;
+    if (s.state === 'playing' && s.pct >= 65 && s.pct < 85 && s.pending === 0 && s.falling === 0) setup = s;
   }
-  check('[1] 前提: 破壊率50〜69%でplayingを用意できた', !!setup, setup);
+  check('[1] 前提: 破壊率65〜84%でplayingを用意できた', !!setup, setup);
   if (!setup) return;
   console.log('INFO [1] timeout直前 pct=' + setup.pct.toFixed(1) + ' score=' + setup.score);
   const scoreBefore = setup.score;
@@ -167,7 +167,7 @@ check('test hooks exist', !!T);
     framesUntil(st => st.state === 'clear' || st.state === 'result', 300);
     s = T.stats();
     console.log('INFO [1] ending中の爆発・決着後 pct=' + s.pct.toFixed(1) + ' state=' + s.state + ' timeLeft=' + s.timeLeft);
-    check('[1] ending中の爆発で目標70%以上になった', s.pct >= 70, s);
+    check('[1] ending中の爆発で目標85%以上になった', s.pct >= 85, s);
     check('[1] ending中に目標到達でclearになる', s.state === 'clear', s);
     check('[1] クリアで時間+20（0→20）', s.timeLeft === 20, s);
     check('[1] クリアボーナス5000以上が加算される', s.score >= scoreBefore + 5000, { before: scoreBefore, after: s.score });
@@ -189,7 +189,7 @@ check('test hooks exist', !!T);
     T.explode(0, 2, 0, 14, 90); // 中央を弱らせ、子弾・連鎖で確実に壊れる状態にする
     frames(180);
     s = T.stats();
-    if (s.state !== 'playing' || s.pct >= 70) continue;
+    if (s.state !== 'playing' || s.pct >= 85) continue;
     T.setEnergy(100);
     const fired = T.fireAt(0, 3, 0, 1); // クラスター
     if (!fired) continue;

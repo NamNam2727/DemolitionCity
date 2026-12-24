@@ -4,10 +4,10 @@
   'use strict';
   var BASE = window.DC_BASE || '';
   var WEAPONS = [
-    { id: 'missile', name: 'ミサイル', icon: '🚀', cost: 25, radius: 5.4, dmg: 155 },
-    { id: 'cluster', name: 'クラスター', icon: '💣', cost: 45, radius: 3.5, dmg: 62 },
-    { id: 'thermo', name: 'サーモバリック', icon: '🔥', cost: 80, radius: 8.5, dmg: 215 },
-    { id: 'orbital', name: '軌道砲', icon: '☄️', cost: 100, radius: 11, dmg: 305 }
+    { id: 'missile', name: 'ミサイル', icon: '🚀', cost: 16, radius: 6.4, dmg: 195 },
+    { id: 'cluster', name: 'クラスター', icon: '💣', cost: 30, radius: 4.2, dmg: 85 },
+    { id: 'thermo', name: 'サーモバリック', icon: '🔥', cost: 50, radius: 10.5, dmg: 275 },
+    { id: 'orbital', name: '軌道砲', icon: '☄️', cost: 80, radius: 13.5, dmg: 385 }
   ];
   var DISTRICTS = [
     { name: '夕焼けの商業区', sky: 0x2b1a2e, fog: 0x4a2430, sun: 0xffa050, sunI: 1.35, sunPos: [-40, 26, -30], hemiSky: 0xffc9a0, hemiGround: 0x3a2418, hemiI: 0.75 },
@@ -16,7 +16,7 @@
     { name: '嵐の工業区', sky: 0x1c1a20, fog: 0x33303a, sun: 0xffc080, sunI: 0.8, sunPos: [-25, 34, -40], hemiSky: 0x9a94b0, hemiGround: 0x241e18, hemiI: 0.7 },
     { name: '真夜中の摩天楼', sky: 0x04060f, fog: 0x0a1024, sun: 0xaac4ff, sunI: 0.65, sunPos: [20, 48, -30], hemiSky: 0x4a5fa8, hemiGround: 0x100c18, hemiI: 0.6 }
   ];
-  var TARGETS = [70, 75, 80, 85, 90]; // destruction % per district; clearing district 5 wins
+  var TARGETS = [85, 88, 90, 92, 95]; // destruction % per district; clearing district 5 wins
   var TINTS = [0xffffff, 0xe8d8c0, 0xbcc8d8, 0xd8b8a8, 0x9fb4c8, 0xe0e0e0, 0xc8a898, 0xa8c0b8];
 
   var renderer, scene, camera, clock, sunLight, hemiLight, flashLight, groundMesh, cityGroup, skylineGroup;
@@ -310,7 +310,7 @@
     m.receiveShadow = true; cityGroup.add(m);
   }
   function makeBuilding(x, z, maxFloors) {
-    var w = rand(7, 9.2), d = rand(6, 7.8);
+    var w = rand(6.6, 8.6), d = rand(5.6, 7.2);
     var centerBoost = 1 - Math.min(1, Math.sqrt(x * x + z * z) / 34);
     var floors = Math.max(4, Math.round(rand(5, maxFloors) * (0.8 + centerBoost * 0.55)));
     var tint = TINTS[randi(0, TINTS.length - 1)];
@@ -326,7 +326,7 @@
       mesh.position.set(x, floorH * (f + 0.5) + 0.3, z);
       mesh.castShadow = true; mesh.receiveShadow = true;
       cityGroup.add(mesh);
-      var hp = (230 + floors * 5 + district * 24) * (f === 0 ? 0.62 : f === 1 ? 0.85 : 1); // base floors are the weak point
+      var hp = (175 + floors * 4 + district * 18) * (f === 0 ? 0.62 : f === 1 ? 0.85 : 1); // base floors are the weak point
       var seg = { mesh: mesh, building: b, floor: f, floorH: floorH, hp: hp, maxHp: hp, alive: true, falling: false, delay: 0, vy: 0, vx: 0, vz: 0, rx: 0, rz: 0, tint: tint, value: 100, burning: 0, credited: 0, dying: false, dyingT: 0, dyingDur: 0.45, tiltX: 0, tiltZ: 0, origScale: null };
       mesh.userData.seg = seg;
       b.segments.push(seg); segments.push(seg); totalValue += seg.value;
@@ -360,7 +360,7 @@
     cap.position.y = h + 0.3; cap.scale.y = 0.45; g.add(cap);
     var stripe = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.03, r + 0.03, 0.5, 18), new THREE.MeshLambertMaterial({ color: 0xffc21a }));
     stripe.position.y = h * 0.62; g.add(stripe);
-    return addProp('tank', x, z, g, 42, big ? 6.2 : 5.2, big ? 82 : 66, 220);
+    return addProp('tank', x, z, g, 42, big ? 8.5 : 7, big ? 130 : 105, 220);
   }
   function makeCar(x, z, rotY) {
     var g = new THREE.Group();
@@ -374,7 +374,7 @@
       var wh = new THREE.Mesh(wheelGeo, wheelMat); wh.rotation.x = Math.PI / 2; wh.position.set(p[0], 0.34, p[1]); g.add(wh);
     });
     g.rotation.y = rotY;
-    return addProp('car', x, z, g, 22, 3.1, 48, 90);
+    return addProp('car', x, z, g, 16, 4, 65, 90);
   }
   function makeDepot(x, z) {
     addSlab(x, z, 8, 6.4);
@@ -410,7 +410,7 @@
     sunLight.position.set(pal.sunPos[0], pal.sunPos[1], pal.sunPos[2]);
     hemiLight.color.set(pal.hemiSky); hemiLight.groundColor.set(pal.hemiGround); hemiLight.intensity = pal.hemiI;
     var maxFloors = Math.min(17, 10 + n);
-    var cols = [-21.5, -10.8, 0, 10.8, 21.5], rows = [-13.5, -4.6, 4.6, 13.5];
+    var cols = [-30.6, -20.4, -10.2, 0, 10.2, 20.4, 30.6], rows = [-17.2, -8.6, 0, 8.6, 17.2];
     var lots = [];
     cols.forEach(function (x) { rows.forEach(function (z) { lots.push([x + rand(-0.7, 0.7), z + rand(-0.5, 0.5)]); }); });
     // guarantee explosive lots so chains are always available
@@ -458,7 +458,7 @@
     return gained;
   }
   function bumpCombo() {
-    combo++; comboTimer = 2.6;
+    combo++; comboTimer = 4;
     if (combo > maxCombo) maxCombo = combo;
     if (combo === 10 || combo === 25 || combo === 50 || combo === 80) {
       showBanner(combo + ' CHAIN!', combo >= 50 ? '街が崩れていく……！' : '連鎖が止まらない！', 1.1);
@@ -545,7 +545,7 @@
       rollKick = clamp(rollKick + (Math.random() < 0.5 ? -1 : 1) * radius * 0.006, -0.09, 0.09);
       edgeGlow = Math.min(1, edgeGlow + radius * 0.07);
     }
-    if (radius >= 10) hitstopTimer = Math.max(hitstopTimer, 0.07);
+    if (radius >= 13) hitstopTimer = Math.max(hitstopTimer, 0.035);
     flashLight.position.set(pos.x, pos.y + 3, pos.z);
     flashLight.intensity = Math.min(3.2, radius * 0.34);
     shake = Math.min(1.9, shake + radius * 0.062);
@@ -561,12 +561,12 @@
     seg.tiltX = rand(-0.9, 0.9); seg.tiltZ = rand(-0.9, 0.9);
     seg.mesh.material[0].color.set(seg.tint).multiplyScalar(0.32);
     destroyedValue += seg.value - (seg.credited || 0); destroyedCount++;
-    /* no energy refund for floors: shots must be chosen */
+    energy = Math.min(100, energy + 0.6);
     bumpCombo();
     addScore(seg.value * (scoreScale || 1), seg.mesh.position.x, seg.mesh.position.y + 1, seg.mesh.position.z);
     var p = seg.mesh.position;
-    spawnDebris(p.x, p.y, p.z, 10, 6.5, seg.tint);
-    spawnChunks(p.x, p.y, p.z, 4, 4.2, seg.tint);
+    spawnDebris(p.x, p.y, p.z, 16, 8, seg.tint);
+    spawnChunks(p.x, p.y, p.z, 6, 6, seg.tint);
     for (var i = 0; i < 10; i++) {
       pools.dust.spawn(p.x + rand(-seg.building.w / 2, seg.building.w / 2), p.y + rand(-1, 1), p.z + rand(-seg.building.d / 2, seg.building.d / 2),
         rand(-2, 2), rand(0.5, 2.5), rand(-2, 2), rand(1, 2.4), rand(3, 5.6), 2, 0.3, 1, COL.dust1, COL.dust2, 0.5);
@@ -691,7 +691,7 @@
       var bonus = 5000 * district;
       score += bonus; timeLeft = Math.min(110, timeLeft + 20);
       showBanner(district >= 5 ? '全街区制圧！！' : '街区制圧！', 'ボーナス +' + bonus.toLocaleString() + (district >= 5 ? '' : '　／　時間 +20秒'), 2.4);
-      slowmoTimer = Math.max(slowmoTimer, 0.7);
+      slowmoTimer = Math.max(slowmoTimer, 0.35);
       snd('chain', 60);
       for (var i = 0; i < 5; i++) {
         pendingBooms.push({ t: 0.25 + i * 0.32, fxOnly: new THREE.Vector3(rand(-22, 22), rand(6, 18), rand(-14, 14)), radius: rand(5, 8) });
@@ -743,21 +743,21 @@
     snd('launch', w.id);
     if (w.id === 'missile') {
       var side = Math.random() < 0.5 ? -1 : 1;
-      projectiles.push({ kind: 'missile', mesh: makeProjectileMesh('missile'), t: 0, dur: 0.62,
+      projectiles.push({ kind: 'missile', mesh: makeProjectileMesh('missile'), t: 0, dur: 0.42,
         from: new THREE.Vector3(side * 38, 30, 34), to: target, arc: 7, weapon: w });
     } else if (w.id === 'cluster') {
-      projectiles.push({ kind: 'cluster', mesh: makeProjectileMesh('cluster'), t: 0, dur: 0.72,
+      projectiles.push({ kind: 'cluster', mesh: makeProjectileMesh('cluster'), t: 0, dur: 0.5,
         from: new THREE.Vector3(target.x + rand(-6, 6), 44, target.z - 14), to: new THREE.Vector3(target.x, 15, target.z), arc: 0, weapon: w, target: target });
     } else if (w.id === 'thermo') {
-      projectiles.push({ kind: 'thermo', mesh: makeProjectileMesh('thermo'), t: 0, dur: 1.05,
+      projectiles.push({ kind: 'thermo', mesh: makeProjectileMesh('thermo'), t: 0, dur: 0.68,
         from: new THREE.Vector3(target.x + rand(-9, 9), 48, target.z - 18), to: target, arc: 2, weapon: w });
     } else if (w.id === 'orbital') {
-      projectiles.push({ kind: 'orbital', mesh: null, t: 0, dur: 0.78, to: target, weapon: w });
+      projectiles.push({ kind: 'orbital', mesh: null, t: 0, dur: 0.55, to: target, weapon: w });
       var marker = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48),
         new THREE.MeshBasicMaterial({ color: 0x9fd4ff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
       marker.rotation.x = -Math.PI / 2; marker.position.set(target.x, 0.5, target.z);
       marker.scale.setScalar(w.radius); marker.renderOrder = 24; scene.add(marker);
-      fxList.push({ kind: 'marker', mesh: marker, t: 0, dur: 0.78, max: w.radius });
+      fxList.push({ kind: 'marker', mesh: marker, t: 0, dur: 0.55, max: w.radius });
     }
     return true;
   }
@@ -775,7 +775,7 @@
             new THREE.MeshBasicMaterial({ color: 0xbfe2ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
           beam.position.set(p.to.x, 35, p.to.z); beam.renderOrder = 26; scene.add(beam);
           fxList.push({ kind: 'beam', mesh: beam, t: 0, dur: 0.55, max: 1 });
-          slowmoTimer = Math.max(slowmoTimer, 0.55);
+          slowmoTimer = Math.max(slowmoTimer, 0.3);
           explode(p.to.clone().setY(Math.max(1.2, p.to.y)), p.weapon.radius, p.weapon.dmg, 'orbital');
         }
         continue;
@@ -811,7 +811,7 @@
         } else if (p.kind === 'sub') {
           explode(p.to.clone(), p.weapon.radius, p.weapon.dmg, 'sub');
         } else {
-          if (p.kind === 'thermo') slowmoTimer = Math.max(slowmoTimer, 0.45);
+          if (p.kind === 'thermo') slowmoTimer = Math.max(slowmoTimer, 0.25);
           explode(p.to.clone().setY(Math.max(1.2, p.to.y)), p.weapon.radius, p.weapon.dmg, p.kind);
         }
       }
@@ -931,7 +931,7 @@
   }
   function startRun() {
     snd('init'); snd('ui'); snd('startBgm');
-    score = 0; district = 1; timeLeft = 90; energy = 50;
+    score = 0; district = 1; timeLeft = 90; energy = 100;
     combo = 0; comboTimer = 0; maxCombo = 0; destroyedCount = 0; shotsFired = 0;
     scoreSent = false; shake = 0; slowmoTimer = 0; hitstopTimer = 0; fovKick = 0; rollKick = 0; edgeGlow = 0;
     selectWeapon(0);
@@ -1070,7 +1070,7 @@
     if (hintTimer > 0) { hintTimer -= rawDt; if (hintTimer <= 0) els.hint.style.opacity = '0'; }
     if (state === 'playing') {
       timeLeft -= dt;
-      energy = Math.min(100, energy + 5.5 * dt);
+      energy = Math.min(100, energy + 12 * dt);
       if (comboTimer > 0) { comboTimer -= dt; if (comboTimer <= 0) combo = 0; }
       if (timeLeft <= 0) {
         timeLeft = 0;
@@ -1126,8 +1126,8 @@
     var titleDrift = state === 'title' ? Math.sin(elapsed * 0.07) * 7 : 0;
     camera.position.set(
       sway + titleDrift + (Math.random() - 0.5) * shake * 1.7,
-      31 + Math.sin(elapsed * 0.09) * 1 + (Math.random() - 0.5) * shake * 1.6,
-      40 + (Math.random() - 0.5) * shake * 1.4
+      36 + Math.sin(elapsed * 0.09) * 1 + (Math.random() - 0.5) * shake * 1.6,
+      47 + (Math.random() - 0.5) * shake * 1.4
     );
     camera.lookAt(0, 5, -1);
     rollKick *= Math.pow(0.02, rawDt);
@@ -1156,7 +1156,7 @@
     document.getElementById('app').insertBefore(renderer.domElement, document.getElementById('app').firstChild);
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 320);
-    camera.position.set(0, 31, 40);
+    camera.position.set(0, 36, 47);
     clock = new THREE.Clock();
     raycaster = new THREE.Raycaster();
     hemiLight = new THREE.HemisphereLight(0xffc9a0, 0x3a2418, 0.75); scene.add(hemiLight);
