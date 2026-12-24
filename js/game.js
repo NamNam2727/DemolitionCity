@@ -25,7 +25,7 @@
   var score = 0, district = 1, timeLeft = 120, energy = 100, weaponIdx = 0;
   var combo = 0, comboTimer = 0, maxCombo = 0, destroyedCount = 0, shotsFired = 0;
   var totalValue = 0, destroyedValue = 0, scoreSent = false;
-  var shake = 0, slowmoTimer = 0, clearTimer = 0, endTimer = 0, elapsed = 0, hintTimer = 0;
+  var shake = 0, slowmoTimer = 0, hitstopTimer = 0, fovKick = 0, rollKick = 0, edgeGlow = 0, clearTimer = 0, endTimer = 0, elapsed = 0, hintTimer = 0;
   var aiming = false, aimPoint = null, muted = false, rng = Math.random;
   var els = {}, aimRing, aimDot, raycaster, pools = {}, debris = null;
   var collapseSndAt = 0;
@@ -46,7 +46,7 @@
   function buildDom() {
     var app = document.getElementById('app');
     app.innerHTML =
-      '<div id="vignette"></div><div id="flash"></div>' +
+      '<div id="vignette"></div><div id="edgeGlow"></div><div id="flash"></div>' +
       '<div id="hud"><div id="hudTop">' +
         '<div class="hudBox" id="scoreBox"><div class="hudLabel">SCORE</div><div id="scoreVal">0</div></div>' +
         '<div class="hudBox"><div class="hudLabel">DISTRICT</div><div id="districtVal">1</div></div>' +
@@ -78,7 +78,7 @@
         '</div>' +
         '<button class="bigBtn" id="againBtn">もう一度爆破する</button>' +
       '</div>';
-    ['hud', 'scoreVal', 'districtVal', 'timerVal', 'destroyFill', 'destroyPct', 'combo', 'comboNum', 'banner', 'bannerMain', 'bannerSub', 'hint', 'bottomUi', 'energyBar', 'energyFill', 'titleScreen', 'resultScreen', 'resultScore', 'rsDistrict', 'rsCombo', 'rsDestroyed', 'rsShots', 'flash', 'muteBtn'].forEach(function (id) { els[id] = document.getElementById(id); });
+    ['hud', 'scoreVal', 'districtVal', 'timerVal', 'destroyFill', 'destroyPct', 'combo', 'comboNum', 'banner', 'bannerMain', 'bannerSub', 'hint', 'bottomUi', 'energyBar', 'energyFill', 'titleScreen', 'resultScreen', 'resultScore', 'rsDistrict', 'rsCombo', 'rsDestroyed', 'rsShots', 'flash', 'muteBtn', 'edgeGlow'].forEach(function (id) { els[id] = document.getElementById(id); });
     els.titleScreen.style.backgroundImage = 'url(' + BASE + 'assets/title.jpg)';
     els.weaponBtns = Array.prototype.slice.call(document.querySelectorAll('.weapon'));
     els.weaponBtns.forEach(function (btn) {
@@ -173,7 +173,8 @@
   var COL = {
     fire1: C(0xfff3b0), fire2: C(0xff4400), fire3: C(0xff9500),
     smoke1: C(0x4a4038), smoke2: C(0x1c1815), dust1: C(0xc8a878), dust2: C(0x8a7455),
-    spark1: C(0xffffff), spark2: C(0xffaa00)
+    spark1: C(0xffffff), spark2: C(0xffaa00),
+    glass1: C(0xd8f2ff), glass2: C(0x4a7a9a)
   };
 
   // ---------- debris ----------
@@ -468,6 +469,25 @@
       scene.add(sc); scorches.push(sc);
       if (scorches.length > 46) { var old = scorches.shift(); scene.remove(old); }
     }
+    // rising dust column
+    for (i = 0; i < Math.min(26, Math.round(radius * 2.4)); i++) {
+      pools.smoke.spawn(pos.x + rand(-radius * 0.3, radius * 0.3), pos.y + rand(0, 3), pos.z + rand(-radius * 0.3, radius * 0.3),
+        rand(-0.7, 0.7), rand(6, 11), rand(-0.7, 0.7),
+        rand(1.6, 3.2), rand(3, 5.6), 2.6, -1.2, 0.7, COL.dust1, COL.smoke2, 0.5);
+    }
+    if (pos.y < 4) {
+      var rim = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 36),
+        new THREE.MeshBasicMaterial({ color: 0x6a5138, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+      rim.rotation.x = -Math.PI / 2; rim.position.set(pos.x, 0.44, pos.z);
+      rim.scale.setScalar(radius * 0.85); rim.renderOrder = 2; scene.add(rim); scorches.push(rim);
+      if (scorches.length > 46) { var oldRim = scorches.shift(); scene.remove(oldRim); }
+    }
+    if (radius >= 8) {
+      fovKick = Math.min(9, fovKick + (radius - 6) * 1.1);
+      rollKick = clamp(rollKick + (Math.random() < 0.5 ? -1 : 1) * radius * 0.006, -0.09, 0.09);
+      edgeGlow = Math.min(1, edgeGlow + radius * 0.07);
+    }
+    if (radius >= 10) hitstopTimer = Math.max(hitstopTimer, 0.07);
     flashLight.position.set(pos.x, pos.y + 3, pos.z);
     flashLight.intensity = Math.min(3.2, radius * 0.34);
     shake = Math.min(1.5, shake + radius * 0.045);
@@ -491,6 +511,12 @@
     for (var j = 0; j < 7; j++) {
       pools.fire.spawn(p.x + rand(-2.4, 2.4), p.y + rand(-0.8, 0.8), p.z + rand(-2, 2),
         rand(-2.4, 2.4), rand(1, 4), rand(-2.4, 2.4), rand(0.4, 0.9), rand(2, 3.8), 1.4, -2, 1.4, COL.fire3, COL.fire2, 0.9);
+    }
+    for (var gI = 0; gI < 14; gI++) {
+      var ga = Math.random() * Math.PI * 2, gsp = rand(4, 11);
+      pools.sparks.spawn(p.x + rand(-seg.building.w / 2, seg.building.w / 2), p.y + rand(-0.8, 0.8), p.z + rand(-seg.building.d / 2, seg.building.d / 2),
+        Math.cos(ga) * gsp, rand(1, 7), Math.sin(ga) * gsp,
+        rand(0.5, 1.1), rand(0.7, 1.4), 0, 18, 0.2, COL.glass1, COL.glass2, 0.95);
     }
     if (seg.building.roofHut && seg.floor === seg.building.segments.length - 1) {
       seg.building.roofHut.visible = false;
@@ -804,7 +830,7 @@
     snd('init'); snd('ui'); snd('startBgm');
     score = 0; district = 1; timeLeft = 120; energy = 100;
     combo = 0; comboTimer = 0; maxCombo = 0; destroyedCount = 0; shotsFired = 0;
-    scoreSent = false; shake = 0; slowmoTimer = 0;
+    scoreSent = false; shake = 0; slowmoTimer = 0; hitstopTimer = 0; fovKick = 0; rollKick = 0; edgeGlow = 0;
     selectWeapon(0);
     generateDistrict(1);
     state = 'playing';
@@ -926,6 +952,7 @@
     var timeScale = slowmoTimer > 0 ? 0.32 : 1;
     if (slowmoTimer > 0) slowmoTimer -= rawDt;
     var dt = rawDt * timeScale;
+    if (hitstopTimer > 0) { hitstopTimer -= rawDt; dt = 0; }
     elapsed += dt;
     if (bannerTimer > 0) {
       bannerTimer -= rawDt;
@@ -987,6 +1014,14 @@
       45 + (Math.random() - 0.5) * shake * 1.2
     );
     camera.lookAt(0, 4.5, -1);
+    rollKick *= Math.pow(0.02, rawDt);
+    camera.rotation.z += rollKick + (Math.random() - 0.5) * shake * 0.05;
+    fovKick *= Math.pow(0.008, rawDt);
+    var targetFov = 55 + fovKick;
+    if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov = targetFov; camera.updateProjectionMatrix(); }
+    edgeGlow *= Math.pow(0.05, rawDt);
+    var comboGlow = (state === 'playing' && combo >= 15) ? Math.min(0.45, combo * 0.008) : 0;
+    els.edgeGlow.style.opacity = String(clamp(edgeGlow + comboGlow, 0, 1));
     if (state !== 'title') updateHud();
     renderer.render(scene, camera);
   }

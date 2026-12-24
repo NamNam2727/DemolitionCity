@@ -66,3 +66,4 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
 #resultStats .rsVal{font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}
 .scorePop{position:absolute;z-index:9;pointer-events:none;font-weight:900;color:#ffd23e;text-shadow:0 2px 6px #000,0 0 12px rgba(255,140,0,.7);transform:translate(-50%,-50%);white-space:nowrap}
 @media (max-height:700px){#gameTitle{font-size:46px}#titleDesc{font-size:13px;line-height:1.55}.weapon .wIcon{font-size:22px}}
+#edgeGlow{position:absolute;inset:0;pointer-events:none;z-index:3;opacity:0;box-shadow:inset 0 0 90px 34px rgba(255,96,0,.75)}
