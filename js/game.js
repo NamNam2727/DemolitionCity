@@ -25,7 +25,7 @@
   var score = 0, district = 1, timeLeft = 120, energy = 100, weaponIdx = 0;
   var combo = 0, comboTimer = 0, maxCombo = 0, destroyedCount = 0, shotsFired = 0;
   var totalValue = 0, destroyedValue = 0, scoreSent = false;
-  var shake = 0, slowmoTimer = 0, hitstopTimer = 0, fovKick = 0, rollKick = 0, edgeGlow = 0, clearTimer = 0, endTimer = 0, elapsed = 0, hintTimer = 0;
+  var shake = 0, slowmoTimer = 0, hitstopTimer = 0, fovKick = 0, rollKick = 0, edgeGlow = 0, clearTimer = 0, endTimer = 0, endElapsed = 0, elapsed = 0, hintTimer = 0;
   var aiming = false, aimPoint = null, muted = false, rng = Math.random;
   var els = {}, aimRing, aimDot, raycaster, pools = {}, debris = null;
   var collapseSndAt = 0;
@@ -232,6 +232,18 @@
   }
 
   // ---------- city ----------
+  function clearProjectiles() {
+    // projectile meshes live directly in the scene, not in cityGroup
+    projectiles.forEach(function (p) { if (p.mesh) scene.remove(p.mesh); });
+    projectiles = [];
+  }
+  function clearFx() {
+    fxList.forEach(function (fx) {
+      if (fx.mesh) { scene.remove(fx.mesh); fx.mesh.geometry.dispose(); fx.mesh.material.dispose(); }
+      if (fx.el) fx.el.remove();
+    });
+    fxList = [];
+  }
   function clearCity() {
     if (cityGroup) {
       scene.remove(cityGroup);
@@ -242,7 +254,8 @@
       });
     }
     cityGroup = new THREE.Group(); scene.add(cityGroup);
-    segments = []; buildings = []; props = []; projectiles = []; pendingBooms = [];
+    segments = []; buildings = []; props = []; pendingBooms = [];
+    clearProjectiles(); clearFx();
     scorches.forEach(function (s) { scene.remove(s); }); scorches = [];
     totalValue = 0; destroyedValue = 0;
   }
@@ -616,10 +629,18 @@
     explode(new THREE.Vector3(prop.x, prop.y + 0.8, prop.z), prop.radius, prop.dmg, prop.kind);
   }
   function destructionPct() { return totalValue > 0 ? destroyedValue / totalValue * 100 : 0; }
+  function endingBusy() {
+    // shots fired before time-up, their chain explosions and falling floors
+    return projectiles.length > 0 ||
+      pendingBooms.some(function (pb) { return !!pb.prop; }) ||
+      segments.some(function (seg) { return seg.alive && seg.falling; });
+  }
   function checkClear() {
-    if (state !== 'playing') return;
+    // a last shot / chain landing during 'ending' can still clear the district
+    if (state !== 'playing' && state !== 'ending') return;
     if (destructionPct() >= 75) {
       state = 'clear'; clearTimer = 2.6;
+      combo = 0; comboTimer = 0; // combo does not carry into the next district
       var bonus = 5000 * district;
       score += bonus; timeLeft = Math.min(150, timeLeft + 30);
       showBanner('街区制圧！', 'ボーナス +' + bonus.toLocaleString() + '　／　時間 +30秒', 2.4);
@@ -879,6 +900,8 @@
   }
   function finishRun() {
     state = 'result';
+    // score is final from here: drop anything still in flight (ending cap case)
+    clearProjectiles(); pendingBooms = [];
     snd('stopBgm'); snd('result', district > 1);
     els.hud.style.display = 'none';
     els.bottomUi.style.display = 'none';
@@ -1001,7 +1024,8 @@
       if (comboTimer > 0) { comboTimer -= dt; if (comboTimer <= 0) combo = 0; }
       if (timeLeft <= 0) {
         timeLeft = 0;
-        if (destructionPct() < 75) { state = 'ending'; endTimer = 1.6; showBanner('時間切れ', '爆煙が晴れる……', 1.6); }
+        if (destructionPct() >= 75) checkClear();
+        else { state = 'ending'; endTimer = 1.6; endElapsed = 0; showBanner('時間切れ', '爆煙が晴れる……', 1.6); }
       }
       snd('setIntensity', clamp(combo / 45 + (timeLeft < 20 ? 0.3 : 0), 0, 1));
     } else if (state === 'clear') {
@@ -1010,25 +1034,29 @@
       if (clearTimer <= 0) {
         district++;
         generateDistrict(district);
+        combo = 0; comboTimer = 0; // clear-period chains must not carry over either
         state = 'playing';
         showBanner('第' + district + '街区', DISTRICTS[(district - 1) % DISTRICTS.length].name + ' ― 破壊率75%を目指せ', 2);
       }
     } else if (state === 'ending') {
-      endTimer -= rawDt;
-      if (endTimer <= 0) finishRun();
+      endTimer -= rawDt; endElapsed += rawDt;
+      // wait for the last shot / chain / falling floors to settle (max 6s)
+      if (endTimer <= 0 && (!endingBusy() || endElapsed >= 6)) finishRun();
     }
-    // pending chain explosions
-    for (var i = pendingBooms.length - 1; i >= 0; i--) {
-      var pb = pendingBooms[i];
-      pb.t -= dt;
-      if (pb.t <= 0) {
-        pendingBooms.splice(i, 1);
-        if (pb.prop) detonateProp(pb.prop);
-        else if (pb.fxOnly) explosionFx(pb.fxOnly, pb.radius, 'celebration');
+    if (state !== 'result') {
+      // pending chain explosions
+      for (var i = pendingBooms.length - 1; i >= 0; i--) {
+        var pb = pendingBooms[i];
+        pb.t -= dt;
+        if (pb.t <= 0) {
+          pendingBooms.splice(i, 1);
+          if (pb.prop) detonateProp(pb.prop);
+          else if (pb.fxOnly) explosionFx(pb.fxOnly, pb.radius, 'celebration');
+        }
       }
+      updateProjectiles(dt);
+      updateFalling(dt);
     }
-    updateProjectiles(dt);
-    updateFalling(dt);
     pools.fire.update(dt); pools.smoke.update(dt); pools.dust.update(dt); pools.sparks.update(dt);
     updateDebris(dt);
     updateFx(rawDt);
