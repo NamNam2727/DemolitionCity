@@ -150,9 +150,9 @@ check('test hooks exist', !!T);
       frames(90); // 崩壊・連鎖を落ち着かせる
     }
     const s = T.stats();
-    if (s.state === 'playing' && s.pct >= 50 && s.pct < 75 && s.pending === 0 && s.falling === 0) setup = s;
+    if (s.state === 'playing' && s.pct >= 50 && s.pct < 70 && s.pending === 0 && s.falling === 0) setup = s;
   }
-  check('[1] 前提: 破壊率50〜74%でplayingを用意できた', !!setup, setup);
+  check('[1] 前提: 破壊率50〜69%でplayingを用意できた', !!setup, setup);
   if (!setup) return;
   console.log('INFO [1] timeout直前 pct=' + setup.pct.toFixed(1) + ' score=' + setup.score);
   const scoreBefore = setup.score;
@@ -167,15 +167,15 @@ check('test hooks exist', !!T);
     framesUntil(st => st.state === 'clear' || st.state === 'result', 300);
     s = T.stats();
     console.log('INFO [1] ending中の爆発・決着後 pct=' + s.pct.toFixed(1) + ' state=' + s.state + ' timeLeft=' + s.timeLeft);
-    check('[1] ending中の爆発で破壊率75%以上になった', s.pct >= 75, s);
-    check('[1] ending中に75%到達でclearになる', s.state === 'clear', s);
-    check('[1] クリアで時間+30（0→30）', s.timeLeft === 30, s);
+    check('[1] ending中の爆発で目標70%以上になった', s.pct >= 70, s);
+    check('[1] ending中に目標到達でclearになる', s.state === 'clear', s);
+    check('[1] クリアで時間+20（0→20）', s.timeLeft === 20, s);
     check('[1] クリアボーナス5000以上が加算される', s.score >= scoreBefore + 5000, { before: scoreBefore, after: s.score });
   }
   const advanced = framesUntil(st => st.district >= 2 && st.state === 'playing', 300);
   s = T.stats();
   check('[1] 次街区へ進んでplayingに戻る', advanced, s);
-  check('[1] 次街区の残り時間が約30秒', s.timeLeft > 25 && s.timeLeft <= 30, s);
+  check('[1] 次街区の残り時間が約20秒', s.timeLeft > 15 && s.timeLeft <= 20, s);
 })();
 
 // ---------- 仮説2a: result確定後にスコアが変わらないか ----------
@@ -189,7 +189,7 @@ check('test hooks exist', !!T);
     T.explode(0, 2, 0, 14, 90); // 中央を弱らせ、子弾・連鎖で確実に壊れる状態にする
     frames(180);
     s = T.stats();
-    if (s.state !== 'playing' || s.pct >= 75) continue;
+    if (s.state !== 'playing' || s.pct >= 70) continue;
     T.setEnergy(100);
     const fired = T.fireAt(0, 3, 0, 1); // クラスター
     if (!fired) continue;
@@ -230,8 +230,8 @@ check('test hooks exist', !!T);
   sentMessages.length = 0;
   T.start(); frames(5);
   T.setEnergy(100);
-  const fired = T.fireAt(0, 3, 0, 2); // サーモバリック
-  check('[2b] 前提: サーモバリック発射', fired === true);
+  const fired = T.fireAt(0, 3, 0, 1); // クラスター
+  check('[2b] 前提: クラスター発射', fired === true);
   T.setTime(0.01);
   let atResult = null;
   for (let i = 0; i < 400 && !atResult; i++) {

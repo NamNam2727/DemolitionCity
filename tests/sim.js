@@ -131,7 +131,7 @@ check('title state with city generated', s.state === 'title' && s.segments > 60 
 T.start();
 frames(5);
 s = T.stats();
-check('playing after start', s.state === 'playing' && s.timeLeft > 115, s);
+check('playing after start', s.state === 'playing' && s.timeLeft > 85, s);
 // fire every weapon
 for (let w = 0; w < 4; w++) {
   T.setEnergy(100);
@@ -162,11 +162,11 @@ for (let i = 0; i < 8 && T.stats().state === 'playing'; i++) {
   frames(120);
 }
 s = T.stats();
-check('district clear advances districts', s.district >= 2, s);
+check('district clear advances districts', s.district >= 2 || s.state === 'clear', s);
 frames(160);
 s = T.stats();
 check('playing in a later district', s.district >= 2 && (s.state === 'playing' || s.state === 'clear'), s);
-check('time bonus applied', s.timeLeft > 100, s);
+check('time bonus applied', s.timeLeft > 60, s);
 // timeout -> ending -> result, score sent once
 T.setTime(0.05);
 frames(10);
@@ -198,5 +198,28 @@ frames(400);
 s = T.stats();
 check('long run stable', s.state === 'playing' && s.combo === 0, s);
 
+// balance bot: spend energy as it comes, aim at lot bases; district 1 should
+// take a while (not <30s) but clear within the 90s limit
+(function balanceBot() {
+  const lots = [];
+  for (const x of [-21, -11, 0, 11, 21]) for (const z of [-13, -5, 5, 13]) lots.push([x, z]);
+  const times = [];
+  for (let run = 0; run < 3; run++) {
+    T.start(); frames(5);
+    let t = 0, li = run * 7;
+    while (t < 90 && T.stats().state === 'playing') {
+      const st = T.stats();
+      if (st.energy >= 80) { const [x, z] = lots[li++ % lots.length]; T.fireAt(x, 2, z, 2); }
+      else if (st.energy >= 45) { const [x, z] = lots[li++ % lots.length]; T.fireAt(x, 2, z, 1); }
+      else if (st.energy >= 25) { const [x, z] = lots[li++ % lots.length]; T.fireAt(x, 2, z, 0); }
+      frames(15); t += 0.5;
+    }
+    const st = T.stats();
+    times.push(st.state === 'clear' || st.district > 1 ? t : -1);
+    console.log('INFO balance run' + run + ' clearTime=' + (times[run] < 0 ? 'timeout' : times[run].toFixed(0) + 's') + ' pct=' + st.pct.toFixed(0) + ' state=' + st.state);
+  }
+  check('district 1 median clear time >= 30s (bot)', times.slice().sort((a, b) => a - b)[1] >= 30, times);
+  check('district 1 clearable within limit by bot', times.some(x => x > 0), times);
+})();
 console.log('結果: PASS ' + pass + ' / FAIL ' + fail);
 process.exit(fail ? 1 : 0);

@@ -4,10 +4,10 @@
   'use strict';
   var BASE = window.DC_BASE || '';
   var WEAPONS = [
-    { id: 'missile', name: 'ミサイル', icon: '🚀', cost: 18, radius: 6.2, dmg: 145 },
-    { id: 'cluster', name: 'クラスター', icon: '💣', cost: 34, radius: 3.8, dmg: 52 },
-    { id: 'thermo', name: 'サーモバリック', icon: '🔥', cost: 58, radius: 10, dmg: 125 },
-    { id: 'orbital', name: '軌道砲', icon: '☄️', cost: 95, radius: 13, dmg: 210 }
+    { id: 'missile', name: 'ミサイル', icon: '🚀', cost: 25, radius: 5.4, dmg: 155 },
+    { id: 'cluster', name: 'クラスター', icon: '💣', cost: 45, radius: 3.5, dmg: 62 },
+    { id: 'thermo', name: 'サーモバリック', icon: '🔥', cost: 80, radius: 8.5, dmg: 215 },
+    { id: 'orbital', name: '軌道砲', icon: '☄️', cost: 100, radius: 11, dmg: 305 }
   ];
   var DISTRICTS = [
     { name: '夕焼けの商業区', sky: 0x2b1a2e, fog: 0x4a2430, sun: 0xffa050, sunI: 1.35, sunPos: [-40, 26, -30], hemiSky: 0xffc9a0, hemiGround: 0x3a2418, hemiI: 0.75 },
@@ -16,13 +16,14 @@
     { name: '嵐の工業区', sky: 0x1c1a20, fog: 0x33303a, sun: 0xffc080, sunI: 0.8, sunPos: [-25, 34, -40], hemiSky: 0x9a94b0, hemiGround: 0x241e18, hemiI: 0.7 },
     { name: '真夜中の摩天楼', sky: 0x04060f, fog: 0x0a1024, sun: 0xaac4ff, sunI: 0.65, sunPos: [20, 48, -30], hemiSky: 0x4a5fa8, hemiGround: 0x100c18, hemiI: 0.6 }
   ];
+  var TARGETS = [70, 75, 80, 85, 90]; // destruction % per district; clearing district 5 wins
   var TINTS = [0xffffff, 0xe8d8c0, 0xbcc8d8, 0xd8b8a8, 0x9fb4c8, 0xe0e0e0, 0xc8a898, 0xa8c0b8];
 
   var renderer, scene, camera, clock, sunLight, hemiLight, flashLight, groundMesh, cityGroup, skylineGroup;
   var facadeTex, asphaltTex, unitBox, roofMat, slabMat;
   var segments = [], buildings = [], props = [], projectiles = [], pendingBooms = [], fxList = [], scorches = [];
   var state = 'title'; // title | playing | clear | ending | result
-  var score = 0, district = 1, timeLeft = 120, energy = 100, weaponIdx = 0;
+  var score = 0, district = 1, timeLeft = 90, energy = 100, weaponIdx = 0;
   var combo = 0, comboTimer = 0, maxCombo = 0, destroyedCount = 0, shotsFired = 0;
   var totalValue = 0, destroyedValue = 0, scoreSent = false;
   var shake = 0, slowmoTimer = 0, hitstopTimer = 0, fovKick = 0, rollKick = 0, edgeGlow = 0, clearTimer = 0, endTimer = 0, endElapsed = 0, elapsed = 0, hintTimer = 0;
@@ -53,7 +54,7 @@
         '<div class="hudBox"><div class="hudLabel">TIME</div><div id="timerVal">120</div></div>' +
         '<button id="muteBtn" aria-label="音声切替">🔊</button>' +
       '</div>' +
-      '<div id="destroyWrap"><div id="destroyHead"><span>破壊率 ― 75%で次の街区へ</span><span id="destroyPct">0%</span></div>' +
+      '<div id="destroyWrap"><div id="destroyHead"><span id="destroyLabel">破壊率</span><span id="destroyPct">0%</span></div>' +
       '<div id="destroyBar"><div id="destroyFill"></div><div id="destroyTarget"></div></div></div></div>' +
       '<div id="combo"><div id="comboNum">0</div><div id="comboLabel">CHAIN</div></div>' +
       '<div id="banner"><div id="bannerMain"></div><div id="bannerSub"></div></div>' +
@@ -64,7 +65,7 @@
       }).join('') + '</div></div>' +
       '<div class="screen" id="titleScreen">' +
         '<h1 id="gameTitle">爆破都市</h1><div id="gameSub">DEMOLITION CITY</div>' +
-        '<p id="titleDesc">街区を丸ごと吹き飛ばせ。<br>狙って指を離すだけ。燃料タンクの<b>連鎖爆発</b>と<br>ビルの<b>崩壊</b>で破壊率<b>75%</b>を目指せ！</p>' +
+        '<p id="titleDesc">街区を丸ごと吹き飛ばせ。<br>狙って指を離すだけ。土台と燃料タンクを狙って<br><b>連鎖爆発</b>と<b>崩壊</b>で<b>全5街区</b>を制圧せよ！</p>' +
         '<div id="weaponGuide">' + WEAPONS.map(function (w) { return '<div><span>' + w.icon + '</span>' + w.name + '<br>⚡' + w.cost + '</div>'; }).join('') + '</div>' +
         '<button class="bigBtn" id="startBtn">💥 爆破開始</button>' +
       '</div>' +
@@ -78,7 +79,7 @@
         '</div>' +
         '<button class="bigBtn" id="againBtn">もう一度爆破する</button>' +
       '</div>';
-    ['hud', 'scoreVal', 'districtVal', 'timerVal', 'destroyFill', 'destroyPct', 'combo', 'comboNum', 'banner', 'bannerMain', 'bannerSub', 'hint', 'bottomUi', 'energyBar', 'energyFill', 'titleScreen', 'resultScreen', 'resultScore', 'rsDistrict', 'rsCombo', 'rsDestroyed', 'rsShots', 'flash', 'muteBtn', 'edgeGlow'].forEach(function (id) { els[id] = document.getElementById(id); });
+    ['hud', 'scoreVal', 'districtVal', 'timerVal', 'destroyFill', 'destroyPct', 'destroyLabel', 'destroyTarget', 'resultTitle', 'combo', 'comboNum', 'banner', 'bannerMain', 'bannerSub', 'hint', 'bottomUi', 'energyBar', 'energyFill', 'titleScreen', 'resultScreen', 'resultScore', 'rsDistrict', 'rsCombo', 'rsDestroyed', 'rsShots', 'flash', 'muteBtn', 'edgeGlow'].forEach(function (id) { els[id] = document.getElementById(id); });
     els.titleScreen.style.backgroundImage = 'url(' + BASE + 'assets/title.jpg)';
     els.weaponBtns = Array.prototype.slice.call(document.querySelectorAll('.weapon'));
     els.weaponBtns.forEach(function (btn) {
@@ -265,7 +266,7 @@
     m.receiveShadow = true; cityGroup.add(m);
   }
   function makeBuilding(x, z, maxFloors) {
-    var w = rand(6.4, 8.6), d = rand(5.6, 7.4);
+    var w = rand(7, 9.2), d = rand(6, 7.8);
     var centerBoost = 1 - Math.min(1, Math.sqrt(x * x + z * z) / 34);
     var floors = Math.max(4, Math.round(rand(5, maxFloors) * (0.8 + centerBoost * 0.55)));
     var tint = TINTS[randi(0, TINTS.length - 1)];
@@ -273,7 +274,7 @@
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(Math.max(1, Math.round(w / 5)), 1);
     var baseMat = new THREE.MeshLambertMaterial({ map: tex, color: tint });
     var b = { x: x, z: z, w: w, d: d, segments: [], tint: tint };
-    var floorH = 2.15;
+    var floorH = 2.5;
     for (var f = 0; f < floors; f++) {
       var side = baseMat.clone();
       var mesh = new THREE.Mesh(unitBox, [side, side, roofMat, roofMat, side, side]);
@@ -281,7 +282,7 @@
       mesh.position.set(x, floorH * (f + 0.5) + 0.3, z);
       mesh.castShadow = true; mesh.receiveShadow = true;
       cityGroup.add(mesh);
-      var hp = 88 + floors * 3 + district * 11;
+      var hp = (230 + floors * 5 + district * 24) * (f === 0 ? 0.62 : f === 1 ? 0.85 : 1); // base floors are the weak point
       var seg = { mesh: mesh, building: b, floor: f, floorH: floorH, hp: hp, maxHp: hp, alive: true, falling: false, delay: 0, vy: 0, vx: 0, vz: 0, rx: 0, rz: 0, tint: tint, value: 100, burning: 0, credited: 0, dying: false, dyingT: 0, dyingDur: 0.45, tiltX: 0, tiltZ: 0, origScale: null };
       mesh.userData.seg = seg;
       b.segments.push(seg); segments.push(seg); totalValue += seg.value;
@@ -315,7 +316,7 @@
     cap.position.y = h + 0.3; cap.scale.y = 0.45; g.add(cap);
     var stripe = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.03, r + 0.03, 0.5, 18), new THREE.MeshLambertMaterial({ color: 0xffc21a }));
     stripe.position.y = h * 0.62; g.add(stripe);
-    return addProp('tank', x, z, g, 26, big ? 8.5 : 7, big ? 120 : 95, 220);
+    return addProp('tank', x, z, g, 42, big ? 6.2 : 5.2, big ? 82 : 66, 220);
   }
   function makeCar(x, z, rotY) {
     var g = new THREE.Group();
@@ -329,7 +330,7 @@
       var wh = new THREE.Mesh(wheelGeo, wheelMat); wh.rotation.x = Math.PI / 2; wh.position.set(p[0], 0.34, p[1]); g.add(wh);
     });
     g.rotation.y = rotY;
-    return addProp('car', x, z, g, 16, 3.6, 55, 90);
+    return addProp('car', x, z, g, 22, 3.1, 48, 90);
   }
   function makeDepot(x, z) {
     addSlab(x, z, 8, 6.4);
@@ -503,7 +504,7 @@
     if (radius >= 10) hitstopTimer = Math.max(hitstopTimer, 0.07);
     flashLight.position.set(pos.x, pos.y + 3, pos.z);
     flashLight.intensity = Math.min(3.2, radius * 0.34);
-    shake = Math.min(1.5, shake + radius * 0.045);
+    shake = Math.min(1.9, shake + radius * 0.062);
     if (radius >= 10) els.flash.style.opacity = String(Math.min(0.55, radius * 0.032));
     snd('explosion', radius / 6);
   }
@@ -511,12 +512,12 @@
     if (!seg.alive) return;
     seg.alive = false; seg.falling = false;
     // crumble in place over ~0.45s (shrink, sink, tilt, shed debris) instead of vanishing
-    seg.dying = true; seg.dyingT = 0; seg.dyingDur = rand(0.38, 0.55);
+    seg.dying = true; seg.dyingT = 0; seg.dyingDur = rand(0.55, 0.8);
     seg.origScale = seg.mesh.scale.clone();
     seg.tiltX = rand(-0.9, 0.9); seg.tiltZ = rand(-0.9, 0.9);
     seg.mesh.material[0].color.set(seg.tint).multiplyScalar(0.32);
     destroyedValue += seg.value - (seg.credited || 0); destroyedCount++;
-    energy = Math.min(100, energy + 0.7);
+    /* no energy refund for floors: shots must be chosen */
     bumpCombo();
     addScore(seg.value * (scoreScale || 1), seg.mesh.position.x, seg.mesh.position.y + 1, seg.mesh.position.z);
     var p = seg.mesh.position;
@@ -587,7 +588,7 @@
         touchedBuildings = true;
         if (seg.hp <= 0) destroySegment(seg, pos, 1);
         else {
-          var creditTarget = seg.value * 0.6 * (1 - clamp(seg.hp / seg.maxHp, 0, 1));
+          var creditTarget = seg.value * 0.35 * (1 - clamp(seg.hp / seg.maxHp, 0, 1));
           if (creditTarget > seg.credited) { destroyedValue += creditTarget - seg.credited; seg.credited = creditTarget; }
           var ratio = clamp(seg.hp / seg.maxHp, 0, 1);
           var side = seg.mesh.material[0];
@@ -622,13 +623,14 @@
     prop.alive = false;
     prop.mesh.visible = false;
     destroyedValue += prop.value; destroyedCount++;
-    energy = Math.min(100, energy + 2);
+    energy = Math.min(100, energy + (prop.kind === 'tank' ? 10 : 4)); // chaining props refuels you
     bumpCombo();
     addScore(prop.value, prop.x, prop.y + 2, prop.z);
     spawnDebris(prop.x, prop.y + 0.6, prop.z, prop.kind === 'tank' ? 20 : 12, 7, prop.kind === 'tank' ? 0xb04028 : 0x555a60);
     explode(new THREE.Vector3(prop.x, prop.y + 0.8, prop.z), prop.radius, prop.dmg, prop.kind);
   }
   function destructionPct() { return totalValue > 0 ? destroyedValue / totalValue * 100 : 0; }
+  function targetPct() { return TARGETS[Math.min(district, 5) - 1]; }
   function endingBusy() {
     // shots fired before time-up, their chain explosions and falling floors
     return projectiles.length > 0 ||
@@ -638,12 +640,12 @@
   function checkClear() {
     // a last shot / chain landing during 'ending' can still clear the district
     if (state !== 'playing' && state !== 'ending') return;
-    if (destructionPct() >= 75) {
+    if (destructionPct() >= targetPct()) {
       state = 'clear'; clearTimer = 2.6;
       combo = 0; comboTimer = 0; // combo does not carry into the next district
       var bonus = 5000 * district;
-      score += bonus; timeLeft = Math.min(150, timeLeft + 30);
-      showBanner('街区制圧！', 'ボーナス +' + bonus.toLocaleString() + '　／　時間 +30秒', 2.4);
+      score += bonus; timeLeft = Math.min(110, timeLeft + 20);
+      showBanner(district >= 5 ? '全街区制圧！！' : '街区制圧！', 'ボーナス +' + bonus.toLocaleString() + (district >= 5 ? '' : '　／　時間 +20秒'), 2.4);
       slowmoTimer = Math.max(slowmoTimer, 0.7);
       snd('chain', 60);
       for (var i = 0; i < 5; i++) {
@@ -804,7 +806,7 @@
       }
       if (!seg.falling) return;
       if (seg.delay > 0) { seg.delay -= dt; return; }
-      seg.vy -= 26 * dt;
+      seg.vy -= 19 * dt;
       var m = seg.mesh;
       m.position.y += seg.vy * dt;
       m.position.x += seg.vx * dt; m.position.z += seg.vz * dt;
@@ -884,7 +886,7 @@
   }
   function startRun() {
     snd('init'); snd('ui'); snd('startBgm');
-    score = 0; district = 1; timeLeft = 120; energy = 100;
+    score = 0; district = 1; timeLeft = 90; energy = 50;
     combo = 0; comboTimer = 0; maxCombo = 0; destroyedCount = 0; shotsFired = 0;
     scoreSent = false; shake = 0; slowmoTimer = 0; hitstopTimer = 0; fovKick = 0; rollKick = 0; edgeGlow = 0;
     selectWeapon(0);
@@ -895,7 +897,7 @@
     els.hud.style.display = 'block';
     els.bottomUi.style.display = 'block';
     hintTimer = 5; els.hint.style.opacity = '1';
-    showBanner('第1街区', DISTRICTS[0].name + ' ― 破壊率75%を目指せ', 2);
+    showBanner('第1街区', DISTRICTS[0].name + ' ― 破壊率' + targetPct() + '%を目指せ', 2);
     updateHud();
   }
   function finishRun() {
@@ -906,6 +908,7 @@
     els.hud.style.display = 'none';
     els.bottomUi.style.display = 'none';
     els.hint.style.opacity = '0';
+    els.resultTitle.textContent = (district >= 5 && destructionPct() >= targetPct()) ? '全街区制圧！' : '爆破完了';
     els.resultScore.textContent = score.toLocaleString();
     els.rsDistrict.textContent = String(district);
     els.rsCombo.textContent = String(maxCombo);
@@ -927,6 +930,8 @@
     els.timerVal.classList.toggle('danger', t <= 15 && state === 'playing');
     var pct = destructionPct();
     els.destroyFill.style.width = clamp(pct, 0, 100) + '%';
+    els.destroyLabel.textContent = '破壊率 ― ' + targetPct() + '%で' + (district >= 5 ? '全制圧' : '次の街区へ') + '（全5街区）';
+    els.destroyTarget.style.left = targetPct() + '%';
     els.destroyPct.textContent = Math.floor(pct) + '%';
     els.energyFill.style.width = clamp(energy, 0, 100) + '%';
     els.weaponBtns.forEach(function (b, i) { b.classList.toggle('locked', energy < WEAPONS[i].cost); });
@@ -1020,23 +1025,26 @@
     if (hintTimer > 0) { hintTimer -= rawDt; if (hintTimer <= 0) els.hint.style.opacity = '0'; }
     if (state === 'playing') {
       timeLeft -= dt;
-      energy = Math.min(100, energy + 12 * dt);
+      energy = Math.min(100, energy + 5.5 * dt);
       if (comboTimer > 0) { comboTimer -= dt; if (comboTimer <= 0) combo = 0; }
       if (timeLeft <= 0) {
         timeLeft = 0;
-        if (destructionPct() >= 75) checkClear();
+        if (destructionPct() >= targetPct()) checkClear();
         else { state = 'ending'; endTimer = 1.6; endElapsed = 0; showBanner('時間切れ', '爆煙が晴れる……', 1.6); }
       }
       snd('setIntensity', clamp(combo / 45 + (timeLeft < 20 ? 0.3 : 0), 0, 1));
     } else if (state === 'clear') {
       energy = Math.min(100, energy + 22 * dt);
       clearTimer -= rawDt;
-      if (clearTimer <= 0) {
+      if (clearTimer <= 0 && district >= 5) {
+        score += Math.round(timeLeft) * 100; // remaining-time bonus
+        finishRun();
+      } else if (clearTimer <= 0) {
         district++;
         generateDistrict(district);
         combo = 0; comboTimer = 0; // clear-period chains must not carry over either
         state = 'playing';
-        showBanner('第' + district + '街区', DISTRICTS[(district - 1) % DISTRICTS.length].name + ' ― 破壊率75%を目指せ', 2);
+        showBanner('第' + district + '街区', DISTRICTS[(district - 1) % DISTRICTS.length].name + ' ― 破壊率' + targetPct() + '%を目指せ', 2);
       }
     } else if (state === 'ending') {
       endTimer -= rawDt; endElapsed += rawDt;
@@ -1073,10 +1081,10 @@
     var titleDrift = state === 'title' ? Math.sin(elapsed * 0.07) * 7 : 0;
     camera.position.set(
       sway + titleDrift + (Math.random() - 0.5) * shake * 1.7,
-      35 + Math.sin(elapsed * 0.09) * 1.1 + (Math.random() - 0.5) * shake * 1.3,
-      45 + (Math.random() - 0.5) * shake * 1.2
+      31 + Math.sin(elapsed * 0.09) * 1 + (Math.random() - 0.5) * shake * 1.6,
+      40 + (Math.random() - 0.5) * shake * 1.4
     );
-    camera.lookAt(0, 4.5, -1);
+    camera.lookAt(0, 5, -1);
     rollKick *= Math.pow(0.02, rawDt);
     camera.rotation.z += rollKick + (Math.random() - 0.5) * shake * 0.05;
     fovKick *= Math.pow(0.008, rawDt);
@@ -1103,7 +1111,7 @@
     document.getElementById('app').insertBefore(renderer.domElement, document.getElementById('app').firstChild);
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 320);
-    camera.position.set(0, 35, 45);
+    camera.position.set(0, 31, 40);
     clock = new THREE.Clock();
     raycaster = new THREE.Raycaster();
     hemiLight = new THREE.HemisphereLight(0xffc9a0, 0x3a2418, 0.75); scene.add(hemiLight);
