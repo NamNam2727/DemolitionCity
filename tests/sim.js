@@ -198,6 +198,14 @@ frames(400);
 s = T.stats();
 check('long run stable', s.state === 'playing' && s.combo === 0, s);
 
+// rubble chunks persist and pile up; restart clears them
+T.start(); frames(5);
+T.explode(0, 3, 0, 9, 9999); frames(240);
+s = T.stats();
+check('rubble chunks persist after destruction', s.rubble > 10, s);
+T.start(); frames(5);
+s = T.stats();
+check('rubble cleared on restart', s.rubble === 0, s);
 // balance bot: spend energy as it comes, aim at lot bases; district 1 should
 // take a while (not <30s) but clear within the 90s limit
 (function balanceBot() {

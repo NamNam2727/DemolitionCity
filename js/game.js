@@ -178,15 +178,23 @@
     glass1: C(0xd8f2ff), glass2: C(0x4a7a9a)
   };
 
-  // ---------- debris ----------
+  // ---------- debris / rubble ----------
+  var rubbleGrid = null; // heightmap so chunks pile up instead of sinking into each other
+  function rubbleCell(x, z) {
+    var gx = Math.floor((x + 28.8) / 2.4), gz = Math.floor((z + 21.6) / 2.4);
+    if (gx < 0 || gx >= 24 || gz < 0 || gz >= 18) return -1;
+    return gz * 24 + gx;
+  }
+  function rubbleHeight(x, z) { var i = rubbleCell(x, z); return i < 0 || !rubbleGrid ? 0 : rubbleGrid[i]; }
   function initDebris() {
+    rubbleGrid = new Float32Array(24 * 18);
     var cap = 600;
     var mesh = new THREE.InstancedMesh(unitBox, new THREE.MeshLambertMaterial({ color: 0xffffff }), cap);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false; mesh.castShadow = false;
     var items = [];
     var dummy = new THREE.Object3D(); dummy.position.set(0, -999, 0); dummy.scale.setScalar(0.001); dummy.updateMatrix();
-    for (var i = 0; i < cap; i++) { items.push({ life: 0, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, ax: 0, ay: 0, az: 0, s: 1, settled: false }); mesh.setMatrixAt(i, dummy.matrix); mesh.setColorAt(i, C(0x999999)); }
+    for (var i = 0; i < cap; i++) { items.push({ life: 0, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, ax: 0, ay: 0, az: 0, s: 1, sx: 1, sy: 1, sz: 1, big: false, piled: false, settled: false }); mesh.setMatrixAt(i, dummy.matrix); mesh.setColorAt(i, C(0x999999)); }
     scene.add(mesh);
     debris = { mesh: mesh, items: items, cursor: 0, dummy: dummy };
   }
@@ -202,8 +210,26 @@
       d.vx = Math.cos(a) * sp; d.vz = Math.sin(a) * sp; d.vy = rand(2, 7) * (power / 6 + 0.4);
       d.rx = rand(0, 3); d.ry = rand(0, 3); d.rz = rand(0, 3);
       d.ax = rand(-6, 6); d.ay = rand(-6, 6); d.az = rand(-6, 6);
-      d.s = rand(0.25, 1.1);
+      d.s = rand(0.25, 1.1); d.sx = d.s; d.sy = d.s * 0.7; d.sz = d.s; d.big = false; d.piled = false;
       debris.mesh.setColorAt(i, col.clone().multiplyScalar(rand(0.55, 1.05)));
+    }
+    if (debris.mesh.instanceColor) debris.mesh.instanceColor.needsUpdate = true;
+  }
+  function spawnChunks(x, y, z, count, power, colorHex) {
+    // large persistent rubble: flies, tumbles, bounces, piles up, stays for the district
+    if (!debris) return;
+    var col = C(colorHex);
+    for (var n = 0; n < count; n++) {
+      var i = debris.cursor; debris.cursor = (debris.cursor + 1) % debris.items.length;
+      var d = debris.items[i];
+      var a = Math.random() * Math.PI * 2, sp = (0.25 + Math.random() * 0.9) * power;
+      d.life = 9999; d.settled = false; d.big = true; d.piled = false;
+      d.x = x + rand(-2.4, 2.4); d.y = y + rand(-0.6, 0.9); d.z = z + rand(-1.8, 1.8);
+      d.vx = Math.cos(a) * sp; d.vz = Math.sin(a) * sp; d.vy = rand(1.5, 5.5);
+      d.rx = rand(0, 3); d.ry = rand(0, 3); d.rz = rand(0, 3);
+      d.ax = rand(-4.5, 4.5); d.ay = rand(-4.5, 4.5); d.az = rand(-4.5, 4.5);
+      d.sx = rand(1.1, 2.6); d.sy = rand(0.7, 1.5); d.sz = rand(1.1, 2.4); d.s = d.sx;
+      debris.mesh.setColorAt(i, col.clone().multiplyScalar(rand(0.4, 0.85)));
     }
     if (debris.mesh.instanceColor) debris.mesh.instanceColor.needsUpdate = true;
   }
@@ -212,20 +238,36 @@
     for (var i = 0; i < debris.items.length; i++) {
       var d = debris.items[i];
       if (d.life <= 0) continue;
-      d.life -= dt;
+      if (d.life < 9000) d.life -= dt;
       if (!d.settled) {
         d.vy -= 22 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
         d.rx += d.ax * dt; d.ry += d.ay * dt; d.rz += d.az * dt;
-        if (d.y < d.s * 0.5) {
-          d.y = d.s * 0.5;
-          if (Math.abs(d.vy) > 4) { d.vy *= -0.32; d.vx *= 0.6; d.vz *= 0.6; d.ax *= 0.5; d.az *= 0.5; }
-          else { d.settled = true; }
+        var ground = (d.big ? rubbleHeight(d.x, d.z) : 0) + d.sy * 0.5;
+        if (d.y < ground) {
+          d.y = ground;
+          var impact = Math.abs(d.vy);
+          if (impact > 4) {
+            d.vy *= -0.3; d.vx *= 0.55; d.vz *= 0.55; d.ax *= 0.5; d.ay *= 0.5; d.az *= 0.5;
+            if (d.big && impact > 7) {
+              if (state === 'playing' || state === 'clear' || state === 'ending') score += Math.round(impact * 2);
+              pools.dust.spawn(d.x, d.y + 0.4, d.z, rand(-1.5, 1.5), rand(0.6, 1.8), rand(-1.5, 1.5),
+                rand(0.8, 1.6), rand(2.4, 4.2), 2, 0.3, 1.1, COL.dust1, COL.dust2, 0.5);
+              if (elapsed - collapseSndAt > 0.18) { collapseSndAt = elapsed; snd('collapse', clamp(impact / 22, 0.15, 0.6)); }
+            }
+          } else {
+            d.settled = true;
+            if (d.big && !d.piled) {
+              d.piled = true;
+              var ci = rubbleCell(d.x, d.z);
+              if (ci >= 0 && rubbleGrid) rubbleGrid[ci] = Math.min(3.2, rubbleGrid[ci] + d.sy * 0.5);
+            }
+          }
         }
       }
-      var sc = d.life < 0.5 ? d.s * Math.max(0.001, d.life / 0.5) : d.s;
+      var shrink = (d.life < 9000 && d.life < 0.5) ? Math.max(0.001, d.life / 0.5) : 1;
       debris.dummy.position.set(d.x, d.life <= 0 ? -999 : d.y, d.z);
       debris.dummy.rotation.set(d.rx, d.ry, d.rz);
-      debris.dummy.scale.set(sc, sc * 0.7, sc);
+      debris.dummy.scale.set(d.sx * shrink, d.sy * shrink, d.sz * shrink);
       debris.dummy.updateMatrix();
       debris.mesh.setMatrixAt(i, debris.dummy.matrix);
     }
@@ -258,6 +300,8 @@
     segments = []; buildings = []; props = []; pendingBooms = [];
     clearProjectiles(); clearFx();
     scorches.forEach(function (s) { scene.remove(s); }); scorches = [];
+    if (rubbleGrid) rubbleGrid.fill(0);
+    if (debris) debris.items.forEach(function (d) { d.life = 0; d.y = -999; d.settled = false; d.piled = false; });
     totalValue = 0; destroyedValue = 0;
   }
   function addSlab(x, z, w, d) {
@@ -521,7 +565,8 @@
     bumpCombo();
     addScore(seg.value * (scoreScale || 1), seg.mesh.position.x, seg.mesh.position.y + 1, seg.mesh.position.z);
     var p = seg.mesh.position;
-    spawnDebris(p.x, p.y, p.z, 16, 6.5, seg.tint);
+    spawnDebris(p.x, p.y, p.z, 10, 6.5, seg.tint);
+    spawnChunks(p.x, p.y, p.z, 4, 4.2, seg.tint);
     for (var i = 0; i < 10; i++) {
       pools.dust.spawn(p.x + rand(-seg.building.w / 2, seg.building.w / 2), p.y + rand(-1, 1), p.z + rand(-seg.building.d / 2, seg.building.d / 2),
         rand(-2, 2), rand(0.5, 2.5), rand(-2, 2), rand(1, 2.4), rand(3, 5.6), 2, 0.3, 1, COL.dust1, COL.dust2, 0.5);
@@ -1166,6 +1211,7 @@
           segments: segments.length, aliveSegments: segments.filter(function (s) { return s.alive; }).length,
           falling: segments.filter(function (s) { return s.falling && s.alive; }).length,
           dying: segments.filter(function (s) { return s.dying; }).length,
+          rubble: debris ? debris.items.filter(function (d) { return d.big && d.life > 0; }).length : 0,
           props: props.length, aliveProps: props.filter(function (p) { return p.alive; }).length,
           projectiles: projectiles.length, pending: pendingBooms.length, scoreSent: scoreSent };
       }
